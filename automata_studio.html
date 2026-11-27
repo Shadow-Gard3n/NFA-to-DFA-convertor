@@ -1,0 +1,1514 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Automata Studio - Interactive Theory of Computation Workbench</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Phosphor Icons for high quality IDE icons -->
+  <script src="https://unpkg.com/@phosphor-icons/web"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            studioBg: '#090d16',
+            studioSec: '#101827',
+            studioPanel: '#111827',
+            studioBorder: '#26364d',
+            studioBlue: '#3b82f6',
+            studioGreen: '#22c55e',
+            studioPurple: '#8b5cf6',
+            studioRed: '#ef4444',
+            studioText: '#e5e7eb',
+            studioMuted: '#94a3b8'
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500;600&family=Inter:wght@400;500;600;700&display=swap');
+
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: #090d16;
+      color: #e5e7eb;
+      user-select: none;
+    }
+    
+    code, pre, .font-mono {
+      font-family: 'Fira Code', monospace;
+    }
+
+    /* Custom scrollbars */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #101827;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #26364d;
+      border-radius: 3px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #3b82f6;
+    }
+
+    /* Interactive Graph Canvas SVG styling */
+    .graph-canvas {
+      background-size: 24px 24px;
+      background-image: radial-gradient(circle, #26364d 1px, transparent 1px);
+      cursor: grab;
+    }
+    .graph-canvas:active {
+      cursor: grabbing;
+    }
+
+    .node-group {
+      cursor: move;
+      transition: filter 0.2s ease;
+    }
+    .node-group:hover {
+      filter: drop-shadow(0 0 8px rgba(59, 130, 246, 0.5));
+    }
+    .node-group.active-sim circle.main-circle {
+      fill: #1e3a8a !important;
+      stroke: #60a5fa !important;
+      stroke-width: 4px;
+      filter: drop-shadow(0 0 12px #3b82f6);
+    }
+    .node-group.active-sim-final circle.main-circle {
+      fill: #4c1d95 !important;
+      stroke: #c084fc !important;
+      stroke-width: 4px;
+      filter: drop-shadow(0 0 12px #8b5cf6);
+    }
+
+    .edge-path {
+      fill: none;
+      stroke: #64748b;
+      stroke-width: 2px;
+      transition: stroke 0.2s, stroke-width 0.2s;
+    }
+    .edge-group:hover .edge-path {
+      stroke: #93c5fd;
+      stroke-width: 3px;
+    }
+    .edge-group.active-sim .edge-path {
+      stroke: #22c55e !important;
+      stroke-width: 3.5px !important;
+      filter: drop-shadow(0 0 6px #22c55e);
+    }
+    .edge-text {
+      fill: #cbd5e1;
+      font-size: 13px;
+      font-family: 'Fira Code', monospace;
+      font-weight: 600;
+      text-anchor: middle;
+      dominant-baseline: central;
+    }
+
+    /* Modal Backdrop */
+    .modal-backdrop {
+      background-color: rgba(9, 13, 22, 0.85);
+      backdrop-filter: blur(4px);
+    }
+  </style>
+</head>
+<html class="dark h-full">
+<body class="h-full flex flex-col overflow-hidden bg-studioBg text-studioText">
+
+  <!-- Top Navbar -->
+  <header class="h-14 border-b border-studioBorder bg-studioSec flex items-center justify-between px-4 z-20 shrink-0">
+    <div class="flex items-center gap-3">
+      <div class="bg-studioBlue/20 text-studioBlue p-2 rounded-lg flex items-center justify-center">
+        <i class="ph-bold ph-circuit-board text-xl"></i>
+      </div>
+      <div>
+        <h1 class="font-bold text-base leading-tight tracking-wide flex items-center gap-2">
+          Automata Studio <span class="text-xs font-normal px-2 py-0.5 rounded bg-studioBlue/10 text-studioBlue border border-studioBlue/30">v1.0 Pro</span>
+        </h1>
+        <p class="text-xs text-studioMuted">Theory of Computation Workbench</p>
+      </div>
+    </div>
+
+    <!-- System Status Indicator & Tools -->
+    <div class="flex items-center gap-4">
+      <div id="statusIndicator" class="flex items-center gap-2 px-3 py-1 rounded-full bg-studioGreen/10 text-studioGreen border border-studioGreen/20 text-xs font-medium">
+        <span class="w-2 h-2 rounded-full bg-studioGreen animate-pulse"></span>
+        <span id="statusText">Valid Automaton</span>
+      </div>
+
+      <div class="h-4 w-[1px] bg-studioBorder"></div>
+
+      <div class="flex items-center gap-2">
+        <button id="btnExport" title="Export JSON Workspace" class="p-2 rounded-lg bg-studioPanel hover:bg-studioBorder border border-studioBorder text-studioMuted hover:text-white transition-colors">
+          <i class="ph-bold ph-download-simple text-lg"></i>
+        </button>
+        <button id="btnImport" title="Import JSON Workspace" class="p-2 rounded-lg bg-studioPanel hover:bg-studioBorder border border-studioBorder text-studioMuted hover:text-white transition-colors">
+          <i class="ph-bold ph-upload-simple text-lg"></i>
+        </button>
+        <input type="file" id="importFileInput" class="hidden" accept=".json">
+
+        <button id="btnResetWorkspace" title="Reset Workspace to Default Example" class="p-2 rounded-lg bg-studioPanel hover:bg-studioRed/20 hover:text-studioRed border border-studioBorder text-studioMuted transition-colors">
+          <i class="ph-bold ph-arrows-counter-clockwise text-lg"></i>
+        </button>
+        <button id="btnHelp" title="Help & Info" class="p-2 rounded-lg bg-studioPanel hover:bg-studioBorder border border-studioBorder text-studioMuted hover:text-white transition-colors">
+          <i class="ph-bold ph-question text-lg"></i>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Body Layout -->
+  <div class="flex flex-1 overflow-hidden">
+
+    <!-- Sidebar Navigation -->
+    <aside class="w-16 md:w-56 bg-studioSec border-r border-studioBorder flex flex-col justify-between shrink-0">
+      <nav class="p-2 space-y-1">
+        <button data-tab="nfa-builder" class="nav-tab w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-all text-studioBlue bg-studioBlue/10 border border-studioBlue/30">
+          <i class="ph-bold ph-pencil-line text-lg shrink-0"></i>
+          <span class="hidden md:inline truncate">1. NFA Builder</span>
+        </button>
+        <button data-tab="dfa-conversion" class="nav-tab w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-studioMuted hover:bg-studioPanel hover:text-studioText transition-all">
+          <i class="ph-bold ph-tree-structure text-lg shrink-0"></i>
+          <span class="hidden md:inline truncate">2. DFA Conversion</span>
+        </button>
+        <button data-tab="simulator" class="nav-tab w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-studioMuted hover:bg-studioPanel hover:text-studioText transition-all">
+          <i class="ph-bold ph-play-circle text-lg shrink-0"></i>
+          <span class="hidden md:inline truncate">3. String Simulator</span>
+        </button>
+      </nav>
+
+      <!-- Sidebar Footer info -->
+      <div class="p-3 border-t border-studioBorder text-xs text-studioMuted hidden md:block">
+        <div class="flex justify-between items-center mb-1">
+          <span>Engine:</span>
+          <span class="font-mono text-studioBlue">Subset Const.</span>
+        </div>
+        <div class="flex justify-between items-center">
+          <span>Storage:</span>
+          <span class="font-mono text-studioGreen">Synced</span>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Workspace Area -->
+    <main class="flex-1 flex flex-col overflow-hidden bg-studioBg relative">
+
+      <!-- TAB 1: NFA BUILDER -->
+      <section id="tab-nfa-builder" class="tab-content flex flex-col lg:flex-row h-full w-full overflow-hidden">
+        <!-- Controls Panel -->
+        <div class="w-full lg:w-96 border-b lg:border-b-0 lg:border-r border-studioBorder bg-studioPanel flex flex-col h-1/2 lg:h-full shrink-0 overflow-y-auto">
+          
+          <div class="p-4 border-b border-studioBorder">
+            <h2 class="text-sm font-semibold tracking-wider uppercase text-studioMuted flex items-center gap-2">
+              <i class="ph-bold ph-sliders"></i> Automaton Configuration
+            </h2>
+          </div>
+
+          <div class="p-4 space-y-6 flex-1">
+
+            <!-- Alphabet Input -->
+            <div class="space-y-2">
+              <label class="text-xs font-semibold text-studioMuted uppercase tracking-wider block">Input Alphabet Σ (comma separated)</label>
+              <div class="flex gap-2">
+                <input type="text" id="alphabetInput" class="w-full bg-studioSec border border-studioBorder rounded-lg px-3 py-2 text-sm font-mono focus:outline-none focus:border-studioBlue text-studioText" placeholder="0, 1">
+                <button id="btnUpdateAlphabet" class="px-3 py-2 bg-studioBlue hover:bg-blue-600 text-white rounded-lg text-sm font-medium transition-colors">Save</button>
+              </div>
+              <p class="text-[11px] text-studioMuted">Use single characters like <code>0, 1</code> or <code>a, b</code>.</p>
+            </div>
+
+            <!-- States Manager -->
+            <div class="space-y-3">
+              <div class="flex justify-between items-center">
+                <label class="text-xs font-semibold text-studioMuted uppercase tracking-wider">States (Q)</label>
+                <button id="btnAddState" class="text-xs flex items-center gap-1 bg-studioBlue/10 hover:bg-studioBlue/20 text-studioBlue px-2 py-1 rounded border border-studioBlue/30 transition-colors">
+                  <i class="ph-bold ph-plus"></i> Add State
+                </button>
+              </div>
+              <div id="statesList" class="space-y-2 max-h-48 overflow-y-auto pr-1">
+                <!-- State rows populated via JS -->
+              </div>
+            </div>
+
+            <hr class="border-studioBorder">
+
+            <!-- Transition Editor -->
+            <div class="space-y-3">
+              <label class="text-xs font-semibold text-studioMuted uppercase tracking-wider block">Add Transition δ(q, σ) → q'</label>
+              <div class="grid grid-cols-3 gap-2">
+                <div>
+                  <span class="text-[10px] text-studioMuted mb-1 block">From</span>
+                  <select id="transFromSelect" class="w-full bg-studioSec border border-studioBorder rounded-lg px-2 py-1.5 text-sm font-mono focus:outline-none focus:border-studioBlue"></select>
+                </div>
+                <div>
+                  <span class="text-[10px] text-studioMuted mb-1 block">Symbol</span>
+                  <select id="transSymbolSelect" class="w-full bg-studioSec border border-studioBorder rounded-lg px-2 py-1.5 text-sm font-mono focus:outline-none focus:border-studioBlue"></select>
+                </div>
+                <div>
+                  <span class="text-[10px] text-studioMuted mb-1 block">To</span>
+                  <select id="transToSelect" class="w-full bg-studioSec border border-studioBorder rounded-lg px-2 py-1.5 text-sm font-mono focus:outline-none focus:border-studioBlue"></select>
+                </div>
+              </div>
+              <button id="btnAddTransition" class="w-full py-2 bg-studioBlue hover:bg-blue-600 text-white rounded-lg text-sm font-medium transition-colors flex items-center justify-center gap-2">
+                <i class="ph-bold ph-plus-circle"></i> Add Transition Rule
+              </button>
+            </div>
+
+            <!-- Transition Table Preview -->
+            <div class="space-y-2">
+              <label class="text-xs font-semibold text-studioMuted uppercase tracking-wider block">NFA Transition Matrix</label>
+              <div class="border border-studioBorder rounded-lg overflow-hidden bg-studioSec">
+                <table class="w-full text-xs text-left">
+                  <thead class="bg-studioPanel border-b border-studioBorder text-studioMuted font-mono">
+                    <tr id="nfaTableHeader">
+                      <th class="p-2 border-r border-studioBorder">State</th>
+                      <!-- Alphabet dynamic headers -->
+                    </tr>
+                  </thead>
+                  <tbody id="nfaTableBody" class="divide-y divide-studioBorder font-mono">
+                    <!-- Populated dynamically -->
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+          </div>
+        </div>
+
+        <!-- SVG Graph Canvas Area -->
+        <div class="flex-1 flex flex-col h-1/2 lg:h-full relative overflow-hidden bg-studioBg">
+          <div class="absolute top-3 left-3 z-10 flex items-center gap-2 bg-studioPanel/80 backdrop-blur border border-studioBorder px-3 py-1.5 rounded-lg text-xs font-semibold">
+            <span class="w-2.5 h-2.5 rounded-full bg-studioBlue"></span> Interactive NFA Diagram
+          </div>
+          
+          <!-- Graph Toolbar -->
+          <div class="absolute top-3 right-3 z-10 flex gap-1 bg-studioPanel/90 border border-studioBorder rounded-lg p-1">
+            <button id="btnZoomInNFA" class="p-1.5 hover:bg-studioBorder rounded text-studioMuted hover:text-white" title="Zoom In"><i class="ph-bold ph-magnifying-glass-plus text-base"></i></button>
+            <button id="btnZoomOutNFA" class="p-1.5 hover:bg-studioBorder rounded text-studioMuted hover:text-white" title="Zoom Out"><i class="ph-bold ph-magnifying-glass-minus text-base"></i></button>
+            <button id="btnResetZoomNFA" class="p-1.5 hover:bg-studioBorder rounded text-studioMuted hover:text-white" title="Reset View"><i class="ph-bold ph-arrows-out text-base"></i></button>
+            <button id="btnAutoLayoutNFA" class="p-1.5 hover:bg-studioBorder rounded text-studioMuted hover:text-white" title="Auto Layout"><i class="ph-bold ph-magic-wand text-base"></i></button>
+          </div>
+
+          <!-- Interactive SVG Engine Canvas -->
+          <svg id="svgNFA" class="w-full h-full graph-canvas">
+            <defs>
+              <marker id="arrowhead" markerWidth="10" markerHeight="7" refX="28" refY="3.5" orient="auto">
+                <polygon points="0 0, 10 3.5, 0 7" fill="#64748b" />
+              </marker>
+              <marker id="arrowhead-active" markerWidth="10" markerHeight="7" refX="28" refY="3.5" orient="auto">
+                <polygon points="0 0, 10 3.5, 0 7" fill="#22c55e" />
+              </marker>
+              <marker id="arrowhead-initial" markerWidth="10" markerHeight="7" refX="22" refY="3.5" orient="auto">
+                <polygon points="0 0, 10 3.5, 0 7" fill="#22c55e" />
+              </marker>
+            </defs>
+            <g id="viewportNFA">
+              <g id="edgesGroupNFA"></g>
+              <g id="nodesGroupNFA"></g>
+            </g>
+          </svg>
+
+          <div class="absolute bottom-3 left-3 z-10 text-[11px] text-studioMuted bg-studioPanel/80 border border-studioBorder px-3 py-1 rounded-lg">
+            Drag states to reposition • Scroll to Zoom • Drag background to Pan
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 2: DFA CONVERSION -->
+      <section id="tab-dfa-conversion" class="tab-content hidden flex flex-col lg:flex-row h-full w-full overflow-hidden">
+        <!-- Step-by-Step Breakdown Sidebar -->
+        <div class="w-full lg:w-[450px] border-b lg:border-b-0 lg:border-r border-studioBorder bg-studioPanel flex flex-col h-1/2 lg:h-full shrink-0 overflow-y-auto">
+          
+          <div class="p-4 border-b border-studioBorder flex justify-between items-center">
+            <h2 class="text-sm font-semibold tracking-wider uppercase text-studioMuted flex items-center gap-2">
+              <i class="ph-bold ph-list-numbers"></i> Subset Construction Steps
+            </h2>
+            <span id="dfaStateCountBadge" class="px-2 py-0.5 rounded bg-studioPurple/20 text-studioPurple text-xs font-mono border border-studioPurple/30">0 States</span>
+          </div>
+
+          <!-- Subset Construction Log -->
+          <div id="conversionStepsContainer" class="p-4 space-y-4 flex-1">
+            <!-- Dynamically populated step cards -->
+          </div>
+
+          <!-- DFA Transition Table -->
+          <div class="p-4 border-t border-studioBorder bg-studioSec">
+            <h3 class="text-xs font-semibold text-studioMuted uppercase tracking-wider mb-2">Equivalent DFA Transition Table</h3>
+            <div class="border border-studioBorder rounded-lg overflow-hidden bg-studioPanel">
+              <table class="w-full text-xs text-left">
+                <thead class="bg-studioSec border-b border-studioBorder text-studioMuted font-mono">
+                  <tr id="dfaTableHeader">
+                    <th class="p-2 border-r border-studioBorder">DFA State</th>
+                  </tr>
+                </thead>
+                <tbody id="dfaTableBody" class="divide-y divide-studioBorder font-mono">
+                  <!-- Populated via JS -->
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+        </div>
+
+        <!-- Generated DFA Visualizer -->
+        <div class="flex-1 flex flex-col h-1/2 lg:h-full relative overflow-hidden bg-studioBg">
+          <div class="absolute top-3 left-3 z-10 flex items-center gap-2 bg-studioPanel/80 backdrop-blur border border-studioBorder px-3 py-1.5 rounded-lg text-xs font-semibold">
+            <span class="w-2.5 h-2.5 rounded-full bg-studioPurple"></span> Converted Deterministic Finite Automaton (DFA)
+          </div>
+
+          <!-- Controls -->
+          <div class="absolute top-3 right-3 z-10 flex gap-1 bg-studioPanel/90 border border-studioBorder rounded-lg p-1">
+            <button id="btnZoomInDFA" class="p-1.5 hover:bg-studioBorder rounded text-studioMuted hover:text-white"><i class="ph-bold ph-magnifying-glass-plus text-base"></i></button>
+            <button id="btnZoomOutDFA" class="p-1.5 hover:bg-studioBorder rounded text-studioMuted hover:text-white"><i class="ph-bold ph-magnifying-glass-minus text-base"></i></button>
+            <button id="btnResetZoomDFA" class="p-1.5 hover:bg-studioBorder rounded text-studioMuted hover:text-white"><i class="ph-bold ph-arrows-out text-base"></i></button>
+            <button id="btnAutoLayoutDFA" class="p-1.5 hover:bg-studioBorder rounded text-studioMuted hover:text-white"><i class="ph-bold ph-magic-wand text-base"></i></button>
+          </div>
+
+          <!-- SVG DFA Canvas -->
+          <svg id="svgDFA" class="w-full h-full graph-canvas">
+            <defs>
+              <marker id="arrowhead-dfa" markerWidth="10" markerHeight="7" refX="28" refY="3.5" orient="auto">
+                <polygon points="0 0, 10 3.5, 0 7" fill="#64748b" />
+              </marker>
+              <marker id="arrowhead-dfa-active" markerWidth="10" markerHeight="7" refX="28" refY="3.5" orient="auto">
+                <polygon points="0 0, 10 3.5, 0 7" fill="#8b5cf6" />
+              </marker>
+              <marker id="arrowhead-dfa-initial" markerWidth="10" markerHeight="7" refX="22" refY="3.5" orient="auto">
+                <polygon points="0 0, 10 3.5, 0 7" fill="#22c55e" />
+              </marker>
+            </defs>
+            <g id="viewportDFA">
+              <g id="edgesGroupDFA"></g>
+              <g id="nodesGroupDFA"></g>
+            </g>
+          </svg>
+        </div>
+      </section>
+
+      <!-- TAB 3: SIMULATOR -->
+      <section id="tab-simulator" class="tab-content hidden flex flex-col h-full w-full overflow-hidden">
+        <!-- Simulation Control Header -->
+        <div class="bg-studioPanel border-b border-studioBorder p-4 flex flex-wrap items-center justify-between gap-4 shrink-0">
+          
+          <!-- Machine Selection Toggle -->
+          <div class="flex items-center gap-2 bg-studioSec p-1 rounded-lg border border-studioBorder">
+            <button id="simModeNFA" class="px-3 py-1.5 rounded-md text-xs font-semibold transition-all bg-studioBlue text-white shadow">
+              Simulate NFA
+            </button>
+            <button id="simModeDFA" class="px-3 py-1.5 rounded-md text-xs font-semibold text-studioMuted hover:text-white transition-all">
+              Simulate DFA
+            </button>
+          </div>
+
+          <!-- Input String Input -->
+          <div class="flex items-center gap-2 flex-1 max-w-md">
+            <span class="text-xs font-mono text-studioMuted uppercase">Input:</span>
+            <div class="relative flex-1">
+              <input type="text" id="simInputString" class="w-full bg-studioSec border border-studioBorder rounded-lg px-3 py-1.5 text-sm font-mono focus:outline-none focus:border-studioBlue tracking-widest text-studioText" placeholder="e.g. 0101">
+              <span id="simInputValidation" class="absolute right-2 top-2 text-xs text-studioRed hidden">Invalid symbol</span>
+            </div>
+          </div>
+
+          <!-- Player Controls -->
+          <div class="flex items-center gap-2">
+            <button id="btnSimReset" class="p-2 rounded-lg bg-studioSec hover:bg-studioBorder border border-studioBorder text-studioMuted hover:text-white" title="Reset Simulation">
+              <i class="ph-bold ph-arrow-counter-clockwise text-base"></i>
+            </button>
+            <button id="btnSimStepBack" class="p-2 rounded-lg bg-studioSec hover:bg-studioBorder border border-studioBorder text-studioMuted hover:text-white" title="Step Back">
+              <i class="ph-bold ph-skip-back text-base"></i>
+            </button>
+            <button id="btnSimPlay" class="px-4 py-2 rounded-lg bg-studioGreen hover:bg-green-600 text-white font-medium text-xs flex items-center gap-2 transition-colors shadow">
+              <i class="ph-bold ph-play text-base"></i> Play
+            </button>
+            <button id="btnSimStepForward" class="p-2 rounded-lg bg-studioSec hover:bg-studioBorder border border-studioBorder text-studioMuted hover:text-white" title="Step Forward">
+              <i class="ph-bold ph-skip-forward text-base"></i>
+            </button>
+          </div>
+
+          <!-- Speed Slider -->
+          <div class="flex items-center gap-2">
+            <span class="text-xs text-studioMuted font-mono">Speed:</span>
+            <input type="range" id="simSpeedRange" min="200" max="2000" step="100" value="800" class="w-24 accent-studioBlue">
+          </div>
+
+        </div>
+
+        <!-- Simulation Graphic & Trace Area -->
+        <div class="flex-1 flex flex-col lg:flex-row overflow-hidden relative">
+          
+          <!-- Visual Canvas Highlight -->
+          <div class="flex-1 relative bg-studioBg overflow-hidden">
+            <div class="absolute top-3 left-3 z-10 flex items-center gap-3 bg-studioPanel/90 border border-studioBorder px-3 py-1.5 rounded-lg text-xs font-mono">
+              <span class="text-studioMuted">Active States:</span>
+              <span id="simActiveStatesBadge" class="font-bold text-studioGreen">{q0}</span>
+            </div>
+
+            <!-- SVG Visualizer for Simulation -->
+            <svg id="svgSim" class="w-full h-full graph-canvas">
+              <defs>
+                <marker id="arrowhead-sim" markerWidth="10" markerHeight="7" refX="28" refY="3.5" orient="auto">
+                  <polygon points="0 0, 10 3.5, 0 7" fill="#64748b" />
+                </marker>
+                <marker id="arrowhead-sim-active" markerWidth="10" markerHeight="7" refX="28" refY="3.5" orient="auto">
+                  <polygon points="0 0, 10 3.5, 0 7" fill="#22c55e" />
+                </marker>
+              </defs>
+              <g id="viewportSim">
+                <g id="edgesGroupSim"></g>
+                <g id="nodesGroupSim"></g>
+              </g>
+            </svg>
+          </div>
+
+          <!-- Execution Trace Sidebar -->
+          <div class="w-full lg:w-80 border-t lg:border-t-0 lg:border-l border-studioBorder bg-studioPanel flex flex-col shrink-0">
+            <div class="p-3 border-b border-studioBorder flex justify-between items-center">
+              <h3 class="text-xs font-semibold text-studioMuted uppercase tracking-wider flex items-center gap-2">
+                <i class="ph-bold ph-receipt"></i> Execution Trace
+              </h3>
+              <div id="simResultBadge" class="px-2 py-0.5 rounded text-xs font-mono font-bold bg-studioSec text-studioMuted border border-studioBorder">
+                READY
+              </div>
+            </div>
+
+            <div id="simTraceList" class="flex-1 p-3 space-y-2 overflow-y-auto font-mono text-xs">
+              <!-- Log steps inserted here -->
+            </div>
+          </div>
+
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+  <!-- Help & Documentation Modal -->
+  <div id="helpModal" class="fixed inset-0 z-50 modal-backdrop hidden flex items-center justify-center p-4">
+    <div class="bg-studioPanel border border-studioBorder rounded-xl max-w-xl w-full p-6 space-y-4 shadow-2xl">
+      <div class="flex justify-between items-center border-b border-studioBorder pb-3">
+        <h3 class="text-base font-bold flex items-center gap-2 text-studioBlue">
+          <i class="ph-bold ph-book-open"></i> Automata Studio Guide
+        </h3>
+        <button id="btnCloseHelp" class="text-studioMuted hover:text-white text-lg"><i class="ph-bold ph-x"></i></button>
+      </div>
+
+      <div class="space-y-3 text-xs text-studioMuted leading-relaxed">
+        <p><strong class="text-white">1. NFA Builder:</strong> Define input alphabet Σ (e.g. 0,1), configure states Q, specify start/final conditions, and add transitions δ(q, σ) → q'. Supports multiple transitions per symbol (Nondeterminism).</p>
+        <p><strong class="text-white">2. Subset Construction:</strong> Automatically computes power set states for the equivalent DFA. Every step shows state unions δ(S, a) = ⋃ δ(q, a).</p>
+        <p><strong class="text-white">3. String Simulator:</strong> Step through input strings visually on both NFAs and DFAs. Active states and traversed edges glow during execution.</p>
+        <p><strong class="text-white">4. Canvas Controls:</strong> Click & drag states to position them. Scroll inside the canvas to zoom, or drag canvas background to pan.</p>
+      </div>
+
+      <div class="pt-2 flex justify-end">
+        <button id="btnCloseHelpBtn" class="px-4 py-2 bg-studioBlue hover:bg-blue-600 text-white font-medium text-xs rounded-lg transition-colors">Got it!</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Application Logic & Algorithms JavaScript Core -->
+  <script>
+    /**
+     * Automata Studio Core Architecture
+     * Clean modular ES6 structure in single file context
+     */
+
+    // --- STATE MANAGEMENT & SOURCE OF TRUTH ---
+    const INITIAL_BENCHMARK = {
+      alphabet: ['0', '1'],
+      states: ['q0', 'q1', 'q2'],
+      initialState: 'q0',
+      finalStates: ['q2'],
+      transitions: [
+        { from: 'q0', symbol: '0', to: 'q0' },
+        { from: 'q0', symbol: '0', to: 'q1' },
+        { from: 'q0', symbol: '1', to: 'q0' },
+        { from: 'q1', symbol: '0', to: 'q2' }
+      ],
+      positions: {
+        'q0': { x: 150, y: 200 },
+        'q1': { x: 350, y: 120 },
+        'q2': { x: 550, y: 200 }
+      }
+    };
+
+    class AutomataState {
+      constructor() {
+        this.nfa = null;
+        this.dfa = null;
+        this.activeTab = 'nfa-builder';
+        this.simMachineType = 'nfa'; // 'nfa' or 'dfa'
+        this.simInput = '00';
+        this.simStep = 0;
+        this.simTrace = [];
+        this.simIsPlaying = false;
+        this.simTimer = null;
+        this.simSpeed = 800;
+
+        this.loadStorage();
+      }
+
+      loadStorage() {
+        const saved = localStorage.getItem('automata_studio_data');
+        if (saved) {
+          try {
+            this.nfa = JSON.parse(saved);
+          } catch (e) {
+            console.error('Failed to parse localStorage data, restoring defaults.', e);
+            this.nfa = JSON.parse(JSON.stringify(INITIAL_BENCHMARK));
+          }
+        } else {
+          this.nfa = JSON.parse(JSON.stringify(INITIAL_BENCHMARK));
+        }
+        this.validateAndCleanNFA();
+      }
+
+      saveStorage() {
+        localStorage.setItem('automata_studio_data', JSON.stringify(this.nfa));
+        this.computeDFA();
+      }
+
+      resetToDefault() {
+        this.nfa = JSON.parse(JSON.stringify(INITIAL_BENCHMARK));
+        this.saveStorage();
+      }
+
+      validateAndCleanNFA() {
+        // Guarantee consistency
+        if (!this.nfa.states.includes(this.nfa.initialState)) {
+          this.nfa.initialState = this.nfa.states[0] || 'q0';
+        }
+        this.nfa.finalStates = this.nfa.finalStates.filter(s => this.nfa.states.includes(s));
+        this.nfa.transitions = this.nfa.transitions.filter(t => 
+          this.nfa.states.includes(t.from) && 
+          this.nfa.states.includes(t.to) && 
+          this.nfa.alphabet.includes(t.symbol)
+        );
+        this.computeDFA();
+      }
+
+      // --- SUBSET CONSTRUCTION ALGORITHM (NFA -> DFA) ---
+      computeDFA() {
+        const nfa = this.nfa;
+        const alphabet = nfa.alphabet;
+        
+        // Helper to format state set into canonical string key
+        const formatSubsetKey = (stateSet) => {
+          if (stateSet.length === 0) return 'Ø';
+          return '{' + stateSet.sort().join(',') + '}';
+        };
+
+        const dfaStates = [];
+        const dfaTransitions = [];
+        const dfaFinalStates = [];
+        const dfaSteps = [];
+
+        // 1. Start subset containing NFA initial state
+        const startSubset = [nfa.initialState];
+        const startKey = formatSubsetKey(startSubset);
+
+        const queue = [startSubset];
+        const visited = new Set();
+        visited.add(startKey);
+        dfaStates.push(startKey);
+
+        if (startSubset.some(s => nfa.finalStates.includes(s))) {
+          dfaFinalStates.push(startKey);
+        }
+
+        while (queue.length > 0) {
+          const currentSubset = queue.shift();
+          const currentKey = formatSubsetKey(currentSubset);
+
+          for (const symbol of alphabet) {
+            // Find union of all reachable states from current subset under symbol
+            const reachableSet = new Set();
+            const transitionDetails = [];
+
+            for (const nfaState of currentSubset) {
+              const targets = nfa.transitions
+                .filter(t => t.from === nfaState && t.symbol === symbol)
+                .map(t => t.to);
+              
+              targets.forEach(t => reachableSet.add(t));
+              transitionDetails.push({ from: nfaState, targets: targets });
+            }
+
+            const nextSubset = Array.from(reachableSet).sort();
+            const nextKey = formatSubsetKey(nextSubset);
+
+            // Record explanation step
+            dfaSteps.push({
+              sourceDFA: currentKey,
+              symbol: symbol,
+              sourceSubset: currentSubset,
+              details: transitionDetails,
+              resultingSubset: nextSubset,
+              targetDFA: nextKey
+            });
+
+            // Add DFA transition
+            dfaTransitions.push({
+              from: currentKey,
+              symbol: symbol,
+              to: nextKey
+            });
+
+            // If new subset discovered, queue it
+            if (!visited.has(nextKey)) {
+              visited.add(nextKey);
+              dfaStates.push(nextKey);
+              queue.push(nextSubset);
+
+              if (nextSubset.some(s => nfa.finalStates.includes(s))) {
+                dfaFinalStates.push(nextKey);
+              }
+            }
+          }
+        }
+
+        // Layout positions for DFA nodes
+        const dfaPositions = {};
+        const angleStep = (2 * Math.PI) / dfaStates.length;
+        const radius = Math.min(250, 80 * dfaStates.length);
+        const centerX = 350;
+        const centerY = 220;
+
+        dfaStates.forEach((stateKey, idx) => {
+          if (dfaStates.length === 1) {
+            dfaPositions[stateKey] = { x: centerX, y: centerY };
+          } else {
+            dfaPositions[stateKey] = {
+              x: Math.round(centerX + radius * Math.cos(idx * angleStep)),
+              y: Math.round(centerY + radius * Math.sin(idx * angleStep))
+            };
+          }
+        });
+
+        this.dfa = {
+          states: dfaStates,
+          alphabet: alphabet,
+          initialState: startKey,
+          finalStates: dfaFinalStates,
+          transitions: dfaTransitions,
+          positions: dfaPositions,
+          steps: dfaSteps
+        };
+      }
+    }
+
+    // Single global state instance
+    const store = new AutomataState();
+
+    // --- SVG GRAPH VISUALIZATION RENDER ENGINE ---
+    class SVGGraphViewer {
+      constructor(svgId, viewportId, nodesGroupId, edgesGroupId) {
+        this.svg = document.getElementById(svgId);
+        this.viewport = document.getElementById(viewportId);
+        this.nodesGroup = document.getElementById(nodesGroupId);
+        this.edgesGroup = document.getElementById(edgesGroupId);
+
+        this.zoom = 1;
+        this.panX = 0;
+        this.panY = 0;
+        this.isPanning = false;
+        this.startPan = { x: 0, y: 0 };
+        this.dragNode = null;
+        this.nodeOffset = { x: 0, y: 0 };
+
+        this.setupPanZoom();
+      }
+
+      setupPanZoom() {
+        this.svg.addEventListener('mousedown', (e) => {
+          if (e.target === this.svg || e.target.id === this.viewport.id) {
+            this.isPanning = true;
+            this.startPan = { x: e.clientX - this.panX, y: e.clientY - this.panY };
+          }
+        });
+
+        window.addEventListener('mousemove', (e) => {
+          if (this.isPanning) {
+            this.panX = e.clientX - this.startPan.x;
+            this.panY = e.clientY - this.startPan.y;
+            this.updateTransform();
+          } else if (this.dragNode) {
+            const pt = this.getSVGPoint(e.clientX, e.clientY);
+            this.dragNode.pos.x = Math.round(pt.x - this.nodeOffset.x);
+            this.dragNode.pos.y = Math.round(pt.y - this.nodeOffset.y);
+            if (this.onNodeMove) this.onNodeMove(this.dragNode.id, this.dragNode.pos);
+            this.renderGraph(this.currentData, this.activeStateHighlight, this.activeEdgeHighlight);
+          }
+        });
+
+        window.addEventListener('mouseup', () => {
+          this.isPanning = false;
+          if (this.dragNode) {
+            this.dragNode = null;
+            store.saveStorage();
+          }
+        });
+
+        this.svg.addEventListener('wheel', (e) => {
+          e.preventDefault();
+          const zoomFactor = e.deltaY < 0 ? 1.1 : 0.9;
+          this.zoom *= zoomFactor;
+          this.zoom = Math.min(Math.max(0.4, this.zoom), 3);
+          this.updateTransform();
+        });
+      }
+
+      getSVGPoint(clientX, clientY) {
+        const pt = this.svg.createSVGPoint();
+        pt.x = clientX;
+        pt.y = clientY;
+        return pt.matrixTransform(this.viewport.getScreenCTM().inverse());
+      }
+
+      updateTransform() {
+        this.viewport.setAttribute('transform', `translate(${this.panX}, ${this.panY}) scale(${this.zoom})`);
+      }
+
+      resetZoom() {
+        this.zoom = 1;
+        this.panX = 0;
+        this.panY = 0;
+        this.updateTransform();
+      }
+
+      renderGraph(automaton, activeStates = [], activeEdges = []) {
+        this.currentData = automaton;
+        this.activeStateHighlight = activeStates;
+        this.activeEdgeHighlight = activeEdges;
+
+        if (!automaton) return;
+
+        this.nodesGroup.innerHTML = '';
+        this.edgesGroup.innerHTML = '';
+
+        const positions = automaton.positions || {};
+
+        // 1. Render Edges (Transitions)
+        // Group transitions between same from-to pairs
+        const edgeMap = {};
+        automaton.transitions.forEach(t => {
+          const key = `${t.from}-->${t.to}`;
+          if (!edgeMap[key]) edgeMap[key] = [];
+          if (!edgeMap[key].includes(t.symbol)) edgeMap[key].push(t.symbol);
+        });
+
+        Object.keys(edgeMap).forEach(key => {
+          const [fromId, toId] = key.split('-->');
+          const symbols = edgeMap[key].join(', ');
+          const posFrom = positions[fromId] || { x: 100, y: 100 };
+          const posTo = positions[toId] || { x: 300, y: 100 };
+
+          const isSelfLoop = fromId === toId;
+          const isBiDirectional = edgeMap[`${toId}-->${fromId}`] && fromId !== toId;
+          const isActive = activeEdges.some(ae => ae.from === fromId && ae.to === toId);
+
+          const edgeG = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+          edgeG.setAttribute('class', `edge-group ${isActive ? 'active-sim' : ''}`);
+
+          let pathD = '';
+          let textX = 0, textY = 0;
+
+          if (isSelfLoop) {
+            // Self-loop curved arc above node
+            const x = posFrom.x;
+            const y = posFrom.y - 24;
+            pathD = `M ${x - 12} ${y} C ${x - 35} ${y - 45}, ${x + 35} ${y - 45}, ${x + 12} ${y}`;
+            textX = x;
+            textY = y - 48;
+          } else if (isBiDirectional) {
+            // Curred path for mutual transitions to prevent overlap
+            const dx = posTo.x - posFrom.x;
+            const dy = posTo.y - posFrom.y;
+            const dist = Math.sqrt(dx * dx + dy * dy);
+            const normX = dx / dist;
+            const normY = dy / dist;
+            
+            // Curve offset vector
+            const offsetX = -normY * 25;
+            const offsetY = normX * 25;
+
+            const midX = (posFrom.x + posTo.x) / 2 + offsetX;
+            const midY = (posFrom.y + posTo.y) / 2 + offsetY;
+
+            pathD = `M ${posFrom.x} ${posFrom.y} Q ${midX} ${midY} ${posTo.x} ${posTo.y}`;
+            textX = midX + offsetX * 0.3;
+            textY = midY + offsetY * 0.3;
+          } else {
+            // Straight directed edge
+            pathD = `M ${posFrom.x} ${posFrom.y} L ${posTo.x} ${posTo.y}`;
+            textX = (posFrom.x + posTo.x) / 2;
+            textY = (posFrom.y + posTo.y) / 2 - 10;
+          }
+
+          const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+          path.setAttribute('d', pathD);
+          path.setAttribute('class', 'edge-path');
+          
+          // Select correct marker
+          const markerId = isActive ? 
+            (automaton === store.dfa ? 'arrowhead-dfa-active' : 'arrowhead-active') : 
+            (automaton === store.dfa ? 'arrowhead-dfa' : 'arrowhead');
+          path.setAttribute('marker-end', `url(#${markerId})`);
+
+          const text = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+          text.setAttribute('x', textX);
+          text.setAttribute('y', textY);
+          text.setAttribute('class', 'edge-text');
+          text.textContent = symbols;
+
+          edgeG.appendChild(path);
+          edgeG.appendChild(text);
+          this.edgesGroup.appendChild(edgeG);
+        });
+
+        // 2. Render Nodes (States)
+        automaton.states.forEach(stateId => {
+          const pos = positions[stateId] || { x: 200, y: 200 };
+          const isInitial = automaton.initialState === stateId;
+          const isFinal = automaton.finalStates.includes(stateId);
+          const isActive = activeStates.includes(stateId);
+
+          const nodeG = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+          let classNames = 'node-group';
+          if (isActive) classNames += isFinal ? ' active-sim-final' : ' active-sim';
+          nodeG.setAttribute('class', classNames);
+          nodeG.setAttribute('transform', `translate(${pos.x}, ${pos.y})`);
+
+          // Initial State Incoming Arrow Indicator
+          if (isInitial) {
+            const initPath = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+            initPath.setAttribute('d', 'M -55 0 L -28 0');
+            initPath.setAttribute('stroke', '#22c55e');
+            initPath.setAttribute('stroke-width', '3');
+            initPath.setAttribute('marker-end', 'url(#arrowhead-initial)');
+            nodeG.appendChild(initPath);
+          }
+
+          // Main outer state circle
+          const mainCircle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+          mainCircle.setAttribute('r', '24');
+          mainCircle.setAttribute('class', 'main-circle');
+          mainCircle.setAttribute('fill', isFinal ? '#1e1b4b' : '#101827');
+          mainCircle.setAttribute('stroke', isFinal ? '#8b5cf6' : '#3b82f6');
+          mainCircle.setAttribute('stroke-width', '2.5');
+          nodeG.appendChild(mainCircle);
+
+          // Inner double ring for Final States
+          if (isFinal) {
+            const innerCircle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+            innerCircle.setAttribute('r', '19');
+            innerCircle.setAttribute('fill', 'none');
+            innerCircle.setAttribute('stroke', '#8b5cf6');
+            innerCircle.setAttribute('stroke-width', '1.5');
+            nodeG.appendChild(innerCircle);
+          }
+
+          // State Label Text
+          const text = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+          text.setAttribute('text-anchor', 'middle');
+          text.setAttribute('dominant-baseline', 'central');
+          text.setAttribute('fill', '#e5e7eb');
+          text.setAttribute('font-size', stateId.length > 5 ? '10' : '12');
+          text.setAttribute('font-family', 'Fira Code, monospace');
+          text.setAttribute('font-weight', '600');
+          text.textContent = stateId;
+          nodeG.appendChild(text);
+
+          // Node Dragging Listeners
+          nodeG.addEventListener('mousedown', (e) => {
+            e.stopPropagation();
+            const pt = this.getSVGPoint(e.clientX, e.clientY);
+            this.dragNode = { id: stateId, pos: pos };
+            this.nodeOffset = { x: pt.x - pos.x, y: pt.y - pos.y };
+          });
+
+          this.nodesGroup.appendChild(nodeG);
+        });
+      }
+    }
+
+    // --- UI CONTROLLER & EVENT BINDINGS ---
+    class AppUI {
+      constructor() {
+        this.nfaViewer = new SVGGraphViewer('svgNFA', 'viewportNFA', 'nodesGroupNFA', 'edgesGroupNFA');
+        this.dfaViewer = new SVGGraphViewer('svgDFA', 'viewportDFA', 'nodesGroupDFA', 'edgesGroupDFA');
+        this.simViewer = new SVGGraphViewer('svgSim', 'viewportSim', 'nodesGroupSim', 'edgesGroupSim');
+
+        this.nfaViewer.onNodeMove = (id, pos) => {
+          store.nfa.positions[id] = pos;
+        };
+
+        this.bindEvents();
+        this.renderAll();
+      }
+
+      bindEvents() {
+        // Tab Navigation
+        document.querySelectorAll('.nav-tab').forEach(tabBtn => {
+          tabBtn.addEventListener('click', () => {
+            const tabId = tabBtn.getAttribute('data-tab');
+            this.switchTab(tabId);
+          });
+        });
+
+        // NFA Alphabet Update
+        document.getElementById('btnUpdateAlphabet').addEventListener('click', () => {
+          const raw = document.getElementById('alphabetInput').value;
+          const symbols = raw.split(',').map(s => s.trim()).filter(s => s.length > 0);
+          if (symbols.length === 0) {
+            alert('Alphabet cannot be empty.');
+            return;
+          }
+          store.nfa.alphabet = Array.from(new Set(symbols));
+          store.saveStorage();
+          this.renderAll();
+        });
+
+        // Add State
+        document.getElementById('btnAddState').addEventListener('click', () => {
+          let idx = store.nfa.states.length;
+          let newName = `q${idx}`;
+          while (store.nfa.states.includes(newName)) {
+            idx++;
+            newName = `q${idx}`;
+          }
+          store.nfa.states.push(newName);
+          store.nfa.positions[newName] = { x: 200 + (idx * 40) % 300, y: 180 + (idx * 30) % 200 };
+          store.saveStorage();
+          this.renderAll();
+        });
+
+        // Add Transition
+        document.getElementById('btnAddTransition').addEventListener('click', () => {
+          const from = document.getElementById('transFromSelect').value;
+          const symbol = document.getElementById('transSymbolSelect').value;
+          const to = document.getElementById('transToSelect').value;
+
+          if (!from || !symbol || !to) return;
+
+          // Prevent duplicate exact transition
+          const exists = store.nfa.transitions.some(t => t.from === from && t.symbol === symbol && t.to === to);
+          if (!exists) {
+            store.nfa.transitions.push({ from, symbol, to });
+            store.saveStorage();
+            this.renderAll();
+          }
+        });
+
+        // Zoom & Toolbar Controls
+        document.getElementById('btnZoomInNFA').addEventListener('click', () => this.nfaViewer.zoom *= 1.2);
+        document.getElementById('btnZoomOutNFA').addEventListener('click', () => this.nfaViewer.zoom *= 0.8);
+        document.getElementById('btnResetZoomNFA').addEventListener('click', () => this.nfaViewer.resetZoom());
+        document.getElementById('btnAutoLayoutNFA').addEventListener('click', () => this.autoLayout(store.nfa, this.nfaViewer));
+
+        document.getElementById('btnZoomInDFA').addEventListener('click', () => this.dfaViewer.zoom *= 1.2);
+        document.getElementById('btnZoomOutDFA').addEventListener('click', () => this.dfaViewer.zoom *= 0.8);
+        document.getElementById('btnResetZoomDFA').addEventListener('click', () => this.dfaViewer.resetZoom());
+        document.getElementById('btnAutoLayoutDFA').addEventListener('click', () => this.autoLayout(store.dfa, this.dfaViewer));
+
+        // Workspace Tools
+        document.getElementById('btnResetWorkspace').addEventListener('click', () => {
+          if (confirm('Reset workspace to the standard textbook NFA benchmark example?')) {
+            store.resetToDefault();
+            this.renderAll();
+          }
+        });
+
+        document.getElementById('btnExport').addEventListener('click', () => {
+          const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(store.nfa, null, 2));
+          const dlAnchor = document.createElement('a');
+          dlAnchor.setAttribute("href", dataStr);
+          dlAnchor.setAttribute("download", "automata_studio_nfa.json");
+          document.body.appendChild(dlAnchor);
+          dlAnchor.click();
+          dlAnchor.remove();
+        });
+
+        document.getElementById('btnImport').addEventListener('click', () => {
+          document.getElementById('importFileInput').click();
+        });
+
+        document.getElementById('importFileInput').addEventListener('change', (e) => {
+          const file = e.target.files[0];
+          if (!file) return;
+          const reader = new FileReader();
+          reader.onload = (event) => {
+            try {
+              const imported = JSON.parse(event.target.result);
+              if (imported.states && imported.alphabet && imported.transitions) {
+                store.nfa = imported;
+                store.validateAndCleanNFA();
+                store.saveStorage();
+                this.renderAll();
+              } else {
+                alert('Invalid Automaton JSON schema.');
+              }
+            } catch (err) {
+              alert('Error reading JSON file.');
+            }
+          };
+          reader.readAsText(file);
+        });
+
+        // Help Modal
+        document.getElementById('btnHelp').addEventListener('click', () => {
+          document.getElementById('helpModal').classList.remove('hidden');
+        });
+        document.getElementById('btnCloseHelp').addEventListener('click', () => {
+          document.getElementById('helpModal').classList.add('hidden');
+        });
+        document.getElementById('btnCloseHelpBtn').addEventListener('click', () => {
+          document.getElementById('helpModal').classList.add('hidden');
+        });
+
+        // --- SIMULATOR CONTROLS ---
+        document.getElementById('simModeNFA').addEventListener('click', () => {
+          store.simMachineType = 'nfa';
+          document.getElementById('simModeNFA').className = 'px-3 py-1.5 rounded-md text-xs font-semibold transition-all bg-studioBlue text-white shadow';
+          document.getElementById('simModeDFA').className = 'px-3 py-1.5 rounded-md text-xs font-semibold text-studioMuted hover:text-white transition-all';
+          this.resetSimulation();
+        });
+
+        document.getElementById('simModeDFA').addEventListener('click', () => {
+          store.simMachineType = 'dfa';
+          document.getElementById('simModeDFA').className = 'px-3 py-1.5 rounded-md text-xs font-semibold transition-all bg-studioPurple text-white shadow';
+          document.getElementById('simModeNFA').className = 'px-3 py-1.5 rounded-md text-xs font-semibold text-studioMuted hover:text-white transition-all';
+          this.resetSimulation();
+        });
+
+        document.getElementById('simInputString').addEventListener('input', (e) => {
+          store.simInput = e.target.value;
+          this.resetSimulation();
+        });
+
+        document.getElementById('btnSimReset').addEventListener('click', () => this.resetSimulation());
+        document.getElementById('btnSimStepForward').addEventListener('click', () => this.stepSimulation(1));
+        document.getElementById('btnSimStepBack').addEventListener('click', () => this.stepSimulation(-1));
+        document.getElementById('btnSimPlay').addEventListener('click', () => this.togglePlaySimulation());
+
+        document.getElementById('simSpeedRange').addEventListener('input', (e) => {
+          store.simSpeed = parseInt(e.target.value);
+        });
+      }
+
+      switchTab(tabId) {
+        store.activeTab = tabId;
+        document.querySelectorAll('.nav-tab').forEach(btn => {
+          if (btn.getAttribute('data-tab') === tabId) {
+            btn.className = 'nav-tab w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-all text-studioBlue bg-studioBlue/10 border border-studioBlue/30';
+          } else {
+            btn.className = 'nav-tab w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-studioMuted hover:bg-studioPanel hover:text-studioText transition-all';
+          }
+        });
+
+        document.querySelectorAll('.tab-content').forEach(content => {
+          content.classList.add('hidden');
+        });
+        document.getElementById(`tab-${tabId}`).classList.remove('hidden');
+
+        if (tabId === 'simulator') {
+          this.resetSimulation();
+        }
+      }
+
+      autoLayout(automaton, viewer) {
+        if (!automaton || !automaton.states) return;
+        const count = automaton.states.length;
+        const radius = Math.min(260, 75 * count);
+        const centerX = 350;
+        const centerY = 220;
+
+        automaton.states.forEach((state, i) => {
+          const angle = (2 * Math.PI * i) / count;
+          automaton.positions[state] = {
+            x: Math.round(centerX + radius * Math.cos(angle)),
+            y: Math.round(centerY + radius * Math.sin(angle))
+          };
+        });
+        store.saveStorage();
+        this.renderAll();
+      }
+
+      renderAll() {
+        this.renderNFAEditor();
+        this.nfaViewer.renderGraph(store.nfa);
+        this.renderDFAConversion();
+        this.dfaViewer.renderGraph(store.dfa);
+      }
+
+      renderNFAEditor() {
+        // Alphabet input
+        document.getElementById('alphabetInput').value = store.nfa.alphabet.join(', ');
+
+        // States List
+        const statesList = document.getElementById('statesList');
+        statesList.innerHTML = '';
+
+        store.nfa.states.forEach(state => {
+          const isInitial = store.nfa.initialState === state;
+          const isFinal = store.nfa.finalStates.includes(state);
+
+          const row = document.createElement('div');
+          row.className = 'flex items-center justify-between p-2 rounded-lg bg-studioSec border border-studioBorder text-xs';
+          row.innerHTML = `
+            <div class="flex items-center gap-2">
+              <span class="font-mono font-bold ${isFinal ? 'text-studioPurple' : 'text-studioBlue'}">${state}</span>
+              ${isInitial ? '<span class="px-1.5 py-0.5 rounded text-[10px] bg-studioGreen/20 text-studioGreen border border-studioGreen/30">Start</span>' : ''}
+              ${isFinal ? '<span class="px-1.5 py-0.5 rounded text-[10px] bg-studioPurple/20 text-studioPurple border border-studioPurple/30">Final</span>' : ''}
+            </div>
+            <div class="flex items-center gap-1">
+              <button onclick="app.setInitialState('${state}')" class="p-1 hover:bg-studioPanel rounded text-studioMuted hover:text-studioGreen" title="Set Initial State">
+                <i class="ph-bold ph-flag"></i>
+              </button>
+              <button onclick="app.toggleFinalState('${state}')" class="p-1 hover:bg-studioPanel rounded text-studioMuted hover:text-studioPurple" title="Toggle Final State">
+                <i class="ph-bold ph-star"></i>
+              </button>
+              <button onclick="app.deleteState('${state}')" class="p-1 hover:bg-studioPanel rounded text-studioMuted hover:text-studioRed" title="Delete State">
+                <i class="ph-bold ph-trash"></i>
+              </button>
+            </div>
+          `;
+          statesList.appendChild(row);
+        });
+
+        // Populate Dropdowns for Transition Editor
+        const fillSelect = (selectId, options) => {
+          const sel = document.getElementById(selectId);
+          sel.innerHTML = '';
+          options.forEach(opt => {
+            const el = document.createElement('option');
+            el.value = opt;
+            el.textContent = opt;
+            sel.appendChild(el);
+          });
+        };
+
+        fillSelect('transFromSelect', store.nfa.states);
+        fillSelect('transSymbolSelect', store.nfa.alphabet);
+        fillSelect('transToSelect', store.nfa.states);
+
+        // Render NFA Transition Table
+        const nfaHeader = document.getElementById('nfaTableHeader');
+        nfaHeader.innerHTML = '<th class="p-2 border-r border-studioBorder">State</th>';
+        store.nfa.alphabet.forEach(sym => {
+          nfaHeader.innerHTML += `<th class="p-2 text-center border-r border-studioBorder">${sym}</th>`;
+        });
+
+        const nfaBody = document.getElementById('nfaTableBody');
+        nfaBody.innerHTML = '';
+        store.nfa.states.forEach(state => {
+          const isInit = store.nfa.initialState === state;
+          const isFin = store.nfa.finalStates.includes(state);
+          let prefix = '';
+          if (isInit) prefix += '→ ';
+          if (isFin) prefix += '* ';
+
+          let trHtml = `<tr class="hover:bg-studioPanel/50">
+            <td class="p-2 font-bold border-r border-studioBorder ${isFin ? 'text-studioPurple' : 'text-studioText'}">${prefix}${state}</td>`;
+
+          store.nfa.alphabet.forEach(sym => {
+            const targets = store.nfa.transitions
+              .filter(t => t.from === state && t.symbol === sym)
+              .map(t => t.to);
+
+            const display = targets.length > 0 ? `{${targets.join(',')}}` : '∅';
+            
+            trHtml += `<td class="p-2 text-center border-r border-studioBorder text-studioMuted">
+              <div class="flex items-center justify-between group">
+                <span class="w-full text-center">${display}</span>
+                ${targets.length > 0 ? `
+                  <button onclick="app.deleteTransitionGroup('${state}', '${sym}')" class="hidden group-hover:block text-studioRed hover:text-red-400 text-xs px-1">
+                    <i class="ph-bold ph-x"></i>
+                  </button>
+                ` : ''}
+              </div>
+            </td>`;
+          });
+
+          trHtml += `</tr>`;
+          nfaBody.innerHTML += trHtml;
+        });
+      }
+
+      setInitialState(state) {
+        store.nfa.initialState = state;
+        store.saveStorage();
+        this.renderAll();
+      }
+
+      toggleFinalState(state) {
+        if (store.nfa.finalStates.includes(state)) {
+          store.nfa.finalStates = store.nfa.finalStates.filter(s => s !== state);
+        } else {
+          store.nfa.finalStates.push(state);
+        }
+        store.saveStorage();
+        this.renderAll();
+      }
+
+      deleteState(state) {
+        if (store.nfa.states.length <= 1) {
+          alert('Automaton must have at least one state.');
+          return;
+        }
+        store.nfa.states = store.nfa.states.filter(s => s !== state);
+        delete store.nfa.positions[state];
+        store.validateAndCleanNFA();
+        store.saveStorage();
+        this.renderAll();
+      }
+
+      deleteTransitionGroup(from, symbol) {
+        store.nfa.transitions = store.nfa.transitions.filter(t => !(t.from === from && t.symbol === symbol));
+        store.saveStorage();
+        this.renderAll();
+      }
+
+      renderDFAConversion() {
+        const dfa = store.dfa;
+        if (!dfa) return;
+
+        document.getElementById('dfaStateCountBadge').textContent = `${dfa.states.length} DFA States`;
+
+        // Conversion Step-by-Step Cards
+        const stepsContainer = document.getElementById('conversionStepsContainer');
+        stepsContainer.innerHTML = '';
+
+        dfa.steps.forEach((step, idx) => {
+          const card = document.createElement('div');
+          card.className = 'p-3 rounded-lg bg-studioSec border border-studioBorder text-xs space-y-2';
+
+          let detailsHtml = step.details.map(d => 
+            `δ(${d.from}, ${step.symbol}) = ${d.targets.length > 0 ? '{' + d.targets.join(',') + '}' : '∅'}`
+          ).join('  |  ');
+
+          card.innerHTML = `
+            <div class="flex justify-between items-center text-studioMuted font-mono">
+              <span class="font-bold text-studioBlue">Step ${idx + 1}</span>
+              <span>Symbol: <strong class="text-white">${step.symbol}</strong></span>
+            </div>
+            <div class="font-mono text-studioText">
+              State <span class="text-studioPurple font-bold">${step.sourceDFA}</span>
+            </div>
+            <div class="p-2 rounded bg-studioPanel font-mono text-[11px] text-studioMuted">
+              ${detailsHtml}
+            </div>
+            <div class="font-mono flex items-center gap-2">
+              <i class="ph-bold ph-arrow-right text-studioGreen"></i>
+              <span>Result DFA State: <strong class="text-studioGreen">${step.targetDFA}</strong></span>
+            </div>
+          `;
+          stepsContainer.appendChild(card);
+        });
+
+        // DFA Transition Table
+        const dfaHeader = document.getElementById('dfaTableHeader');
+        dfaHeader.innerHTML = '<th class="p-2 border-r border-studioBorder">DFA Subset State</th>';
+        dfa.alphabet.forEach(sym => {
+          dfaHeader.innerHTML += `<th class="p-2 text-center border-r border-studioBorder">${sym}</th>`;
+        });
+
+        const dfaBody = document.getElementById('dfaTableBody');
+        dfaBody.innerHTML = '';
+        dfa.states.forEach(state => {
+          const isInit = dfa.initialState === state;
+          const isFin = dfa.finalStates.includes(state);
+          const isDead = state === 'Ø';
+          let prefix = '';
+          if (isInit) prefix += '→ ';
+          if (isFin) prefix += '* ';
+
+          let trClass = 'hover:bg-studioPanel/50';
+          if (isDead) trClass += ' opacity-60 bg-studioRed/5';
+
+          let trHtml = `<tr class="${trClass}">
+            <td class="p-2 font-bold border-r border-studioBorder ${isFin ? 'text-studioPurple' : (isDead ? 'text-studioRed' : 'text-studioText')}">${prefix}${state}</td>`;
+
+          dfa.alphabet.forEach(sym => {
+            const trans = dfa.transitions.find(t => t.from === state && t.symbol === sym);
+            const target = trans ? trans.to : 'Ø';
+            trHtml += `<td class="p-2 text-center border-r border-studioBorder text-studioMuted">${target}</td>`;
+          });
+
+          trHtml += `</tr>`;
+          dfaBody.innerHTML += trHtml;
+        });
+      }
+
+      // --- INTERACTIVE SIMULATION ALGORITHM ENGINE ---
+      resetSimulation() {
+        if (store.simTimer) {
+          clearInterval(store.simTimer);
+          store.simTimer = null;
+        }
+        store.simIsPlaying = false;
+        document.getElementById('btnSimPlay').innerHTML = '<i class="ph-bold ph-play text-base"></i> Play';
+
+        const machine = store.simMachineType === 'nfa' ? store.nfa : store.dfa;
+        const input = store.simInput;
+
+        // Validate Input symbols against Alphabet
+        const invalidSymbols = input.split('').filter(char => !machine.alphabet.includes(char));
+        const valError = document.getElementById('simInputValidation');
+        if (invalidSymbols.length > 0) {
+          valError.classList.remove('hidden');
+          valError.textContent = `Invalid: ${invalidSymbols.join(', ')}`;
+        } else {
+          valError.classList.add('hidden');
+        }
+
+        // Build execution trace
+        store.simTrace = [];
+        let currentStates = [machine.initialState];
+
+        store.simTrace.push({
+          step: 0,
+          char: 'START',
+          activeStates: [...currentStates],
+          traversedEdges: [],
+          status: 'INITIAL'
+        });
+
+        for (let i = 0; i < input.length; i++) {
+          const char = input[i];
+          const nextStates = new Set();
+          const traversed = [];
+
+          currentStates.forEach(s => {
+            const matches = machine.transitions.filter(t => t.from === s && t.symbol === char);
+            matches.forEach(m => {
+              nextStates.add(m.to);
+              traversed.push({ from: m.from, to: m.to, symbol: char });
+            });
+          });
+
+          currentStates = Array.from(nextStates);
+          const isLastStep = i === input.length - 1;
+          const hasFinal = currentStates.some(s => machine.finalStates.includes(s));
+
+          let status = 'RUNNING';
+          if (isLastStep) {
+            status = hasFinal ? 'ACCEPTED' : 'REJECTED';
+          }
+
+          store.simTrace.push({
+            step: i + 1,
+            char: char,
+            activeStates: [...currentStates],
+            traversedEdges: traversed,
+            status: status
+          });
+        }
+
+        store.simStep = 0;
+        this.renderSimStep();
+      }
+
+      stepSimulation(direction) {
+        const newStep = store.simStep + direction;
+        if (newStep >= 0 && newStep < store.simTrace.length) {
+          store.simStep = newStep;
+          this.renderSimStep();
+        }
+      }
+
+      togglePlaySimulation() {
+        if (store.simIsPlaying) {
+          clearInterval(store.simTimer);
+          store.simTimer = null;
+          store.simIsPlaying = false;
+          document.getElementById('btnSimPlay').innerHTML = '<i class="ph-bold ph-play text-base"></i> Play';
+        } else {
+          if (store.simStep >= store.simTrace.length - 1) {
+            store.simStep = 0;
+          }
+          store.simIsPlaying = true;
+          document.getElementById('btnSimPlay').innerHTML = '<i class="ph-bold ph-pause text-base"></i> Pause';
+          
+          store.simTimer = setInterval(() => {
+            if (store.simStep < store.simTrace.length - 1) {
+              store.simStep++;
+              this.renderSimStep();
+            } else {
+              clearInterval(store.simTimer);
+              store.simTimer = null;
+              store.simIsPlaying = false;
+              document.getElementById('btnSimPlay').innerHTML = '<i class="ph-bold ph-play text-base"></i> Play';
+            }
+          }, 2200 - store.simSpeed);
+        }
+      }
+
+      renderSimStep() {
+        const machine = store.simMachineType === 'nfa' ? store.nfa : store.dfa;
+        const currentTrace = store.simTrace[store.simStep] || store.simTrace[0];
+
+        if (!currentTrace) return;
+
+        // Active state badge
+        document.getElementById('simActiveStatesBadge').textContent = 
+          currentTrace.activeStates.length > 0 ? `{${currentTrace.activeStates.join(', ')}}` : '∅ (Dead State)';
+
+        // Status Badge
+        const badge = document.getElementById('simResultBadge');
+        if (currentTrace.status === 'ACCEPTED') {
+          badge.textContent = 'ACCEPTED';
+          badge.className = 'px-2 py-0.5 rounded text-xs font-mono font-bold bg-studioGreen/20 text-studioGreen border border-studioGreen/30';
+        } else if (currentTrace.status === 'REJECTED') {
+          badge.textContent = 'REJECTED';
+          badge.className = 'px-2 py-0.5 rounded text-xs font-mono font-bold bg-studioRed/20 text-studioRed border border-studioRed/30';
+        } else {
+          badge.textContent = `STEP ${store.simStep}/${store.simTrace.length - 1}`;
+          badge.className = 'px-2 py-0.5 rounded text-xs font-mono font-bold bg-studioBlue/20 text-studioBlue border border-studioBlue/30';
+        }
+
+        // Render Trace Log
+        const traceList = document.getElementById('simTraceList');
+        traceList.innerHTML = '';
+
+        store.simTrace.forEach((tr, idx) => {
+          const item = document.createElement('div');
+          const isCurrent = idx === store.simStep;
+
+          let bg = isCurrent ? 'bg-studioBlue/10 border-studioBlue/40' : 'bg-studioSec border-studioBorder';
+          item.className = `p-2 rounded-lg border text-xs ${bg} transition-all cursor-pointer`;
+          item.onclick = () => {
+            store.simStep = idx;
+            this.renderSimStep();
+          };
+
+          item.innerHTML = `
+            <div class="flex justify-between items-center font-bold mb-1">
+              <span class="${isCurrent ? 'text-studioBlue' : 'text-studioMuted'}">Step ${tr.step}: '${tr.char}'</span>
+              <span class="text-[10px] ${tr.status === 'ACCEPTED' ? 'text-studioGreen' : (tr.status === 'REJECTED' ? 'text-studioRed' : 'text-studioMuted')}">${tr.status}</span>
+            </div>
+            <div class="text-[11px] text-studioMuted">
+              Active: <span class="text-white">${tr.activeStates.length > 0 ? '{' + tr.activeStates.join(',') + '}' : '∅'}</span>
+            </div>
+          `;
+          traceList.appendChild(item);
+        });
+
+        // Render Graph with active highlights
+        this.simViewer.renderGraph(machine, currentTrace.activeStates, currentTrace.traversedEdges);
+      }
+    }
+
+    // Initialize App UI on Document Ready
+    let app = null;
+    window.addEventListener('DOMContentLoaded', () => {
+      app = new AppUI();
+    });
+  </script>
+</body>
+</html>
